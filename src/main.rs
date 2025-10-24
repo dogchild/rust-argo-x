@@ -3,11 +3,14 @@ use axum::{
     routing::get,
     Router,
 };
-use serde::{Deserialize, Serialize};
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use serde::Deserialize;
 use shuttle_axum::AxumService;
-use shuttle_secrets::SecretStore;
-use std::{env, fs, path::PathBuf, process::Stdio, sync::Arc};
+use shuttle_runtime::SecretStore;
+use std::{path::PathBuf, process::Stdio, sync::Arc};
 use tokio::{
+    fs,
     process::Command,
     sync::Mutex,
     time::{sleep, Duration},
@@ -71,7 +74,7 @@ async fn sub_handler(
 // 4. Main Shuttle Service
 #[shuttle_runtime::main]
 async fn main(
-    #[shuttle_secrets::Secrets] secrets: SecretStore,
+    #[shuttle_runtime::Secrets] secrets: SecretStore,
 ) -> Result<AxumService, shuttle_runtime::Error> {
     // Initialize tracing
     tracing_subscriber::fmt::init();
@@ -107,14 +110,14 @@ async fn setup_and_run_services(
     sub_content: Arc<Mutex<String>>,
 ) -> Result<()> {
     let file_path = PathBuf::from("tmp");
-    fs::create_dir_all(&file_path)?;
+    fs::create_dir_all(&file_path).await?;
     info!("'{}' directory ensured", file_path.display());
 
     // Download binaries
     download_binaries(&file_path).await?;
 
     // Generate xray config
-    generate_xray_config(&file_path, config.a_port, &config.uid)?;
+    generate_xray_config(&file_path, config.a_port, &config.uid).await?;
 
     // Start xray
     Command::new(file_path.join("front"))
@@ -141,7 +144,7 @@ async fn setup_and_run_services(
 
     let final_sub = generate_sub_content(&domain, &config).await?;
     let mut content_guard = sub_content.lock().await;
-    *content_guard = base64::encode(final_sub);
+    *content_guard = STANDARD.encode(final_sub);
     info!("Subscription content updated");
 
     Ok(())
@@ -175,7 +178,7 @@ async fn download_binaries(target_dir: &PathBuf) -> Result<()> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let perms = fs::Permissions::from_mode(0o755);
+            let perms = std::fs::Permissions::from_mode(0o755);
             tokio::fs::set_permissions(&dest_path, perms).await?;
             info!("Set executable permissions for '{}'", name);
         }
@@ -183,7 +186,7 @@ async fn download_binaries(target_dir: &PathBuf) -> Result<()> {
     Ok(())
 }
 
-fn generate_xray_config(target_dir: &PathBuf, port: u16, uid: &str) -> Result<()> {
+async fn generate_xray_config(target_dir: &PathBuf, port: u16, uid: &str) -> Result<()> {
     let config = serde_json::json!({
         "log": { "access": "/dev/null", "error": "/dev/null", "loglevel": "none" },
         "inbounds": [
@@ -195,7 +198,7 @@ fn generate_xray_config(target_dir: &PathBuf, port: u16, uid: &str) -> Result<()
         "outbounds": [ { "protocol": "freedom", "tag": "direct" }, { "protocol": "blackhole", "tag": "block" } ]
     });
     let config_path = target_dir.join("config.json");
-    tokio::fs::write(config_path, serde_json::to_string_pretty(&config)?)?;
+    tokio::fs::write(config_path, serde_json::to_string_pretty(&config)?).await?;
     info!("Generated xray config.json");
     Ok(())
 }
