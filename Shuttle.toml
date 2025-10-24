@@ -1,4 +1,4 @@
-name = "nodejs-argo-x"
+name = "nodeax"
 
 [deploy]
 # Defaults to `true` when a Dockerfile is present
