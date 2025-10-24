@@ -1,5 +1,5 @@
-'''use anyhow::Result;
-use axum::{
+use anyhow::Result;
+use shuttle_axum::axum::{
     routing::get,
     Router,
 };
@@ -65,7 +65,7 @@ async fn root_handler() -> &'static str {
 }
 
 async fn sub_handler(
-    axum::extract::State(state): axum::extract::State<AppState>,
+    shuttle_axum::axum::extract::State(state): shuttle_axum::axum::extract::State<AppState>,
 ) -> String {
     let content = state.sub_content.lock().await;
     content.clone()
@@ -76,8 +76,7 @@ async fn sub_handler(
 async fn main(
     #[shuttle_runtime::Secrets] secrets: SecretStore,
 ) -> Result<AxumService, shuttle_runtime::Error> {
-    // Initialize tracing
-    tracing_subscriber::fmt::init();
+    // Tracing is automatically initialized by the shuttle-runtime
 
     // Load config
     let config = AppConfig::from_secrets(&secrets).map_err(|e| shuttle_runtime::Error::Custom(e.into()))?;
@@ -272,4 +271,3 @@ async fn fetch_isp_info() -> Result<String> {
         .await?;
     Ok(format!("{}-{}", meta.country, meta.as_organization).replace(' ', "_"))
 }
-''
