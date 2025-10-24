@@ -1,187 +1,71 @@
-<div align="center">
+# Rust Argo-X
 
-# nodejs-argo-x隧道代理
+一个为 [Shuttle](https://www.shuttle.rs/) 平台原生设计的 Rust 应用。该项目通过管理 `xray` 和 `cloudflared` 两个二进制文件来提供代理订阅服务。
 
-[![npm version](https://img.shields.io/npm/v/nodejs-argo-x.svg)](https://www.npmjs.com/package/nodejs-argo-x)
-[![npm downloads](https://img.shields.io/npm/dm/nodejs-argo-x.svg)](https://www.npmjs.com/package/nodejs-argo-x)
-[![License](https://img.shields.io/npm/l/nodejs-argo-x.svg)](https://github.com/eooce/nodejs-argo-x/blob/main/LICENSE)
+## 项目简介
 
-nodejs-argo-x是一个强大的Argo隧道部署工具，专为PaaS平台和游戏玩具平台设计。它支持VLESS代理协议。
+本项目已完全使用 Rust 重写，其核心功能有两个：
 
----
+1.  **代理服务部署**: 应用会自动下载并运行 `xray` (作为 `front`) 和 `cloudflared` (作为 `backend`)。它会启动一个本地的 `xray` 服务，然后使用 `cloudflared` 创建一个安全的 Argo 隧道，将本地的 `xray` 服务暴露到互联网。
 
-</div>
+2.  **订阅链接服务**: 应用运行一个高性能的 `axum` Web 服务器。该服务器通过一个安全的端点，为最终用户提供动态生成的代理订阅链接。
 
-## 说明 （部署前请仔细阅读）
+整个应用被设计为一个原生的 Shuttle 服务，利用 Rust 的异步特性以实现最高的性能和可靠性。
 
-* 本项目是针对node环境的paas平台和游戏玩具而生，采用Argo隧道部署节点。
-* node玩具平台只需上传index.js和package.json即可，paas平台需要docker部署的才上传Dockerfile。
-* 不填写A_DOMAIN和A_AUTH两个变量即启用临时隧道，反之则使用固定隧道。
+### 核心技术
 
-## 📋 环境变量
+- **后端**: Rust
+- **Web 框架**: Axum
+- **异步运行时**: Tokio
+- **部署平台**: Shuttle
 
-| 变量名 | 是否必须 | 默认值 | 说明 |
-|--------|----------|--------|------|
-| PORT | 否 | 3005 | HTTP服务监听端口 |
-| A_PORT | 否 | 8001 | Argo隧道端口 |
-| UID | 否 | 75de94bb-b5cb-4ad4-b72b-251476b36f3a | 用户ID |
-| A_DOMAIN | 否 | - | Argo固定隧道域名 |
-| A_AUTH | 否 | - | Argo固定隧道密钥 |
-| CIP | 否 | cf.877774.xyz | 节点优选域名或IP |
-| CPORT | 否 | 443 | 节点端口 |
-| NAME | 否 | Vls | 节点名称前缀 |
-| FILE_PATH | 否 | ./tmp | 运行目录 |
-| S_PATH | 否 | ID的值 | 订阅路径 |
+## 在 Shuttle 上部署
 
-## 🌐 订阅地址
+本项目为在 [Shuttle](https://www.shuttle.rs/) 上进行一键部署而优化。
 
-- 标准端口：`https://your-domain.com/{S_PATH}`
-- 非标端口：`http://your-domain.com:port/{S_PATH}`
-*注：`S_PATH` 变量默认为 `UID` 的值*
+### 环境准备
 
----
+- 安装 `cargo-shuttle` 命令行工具: `cargo install cargo-shuttle`
+- 登录您的 Shuttle 账户: `cargo shuttle login`
 
-## 🚀 进阶使用
+### 1. 创建项目
 
-### 安装
+在项目根目录中，执行以下命令在 Shuttle 平台上启动项目：
 
 ```bash
-# 全局安装（推荐）
-npm install -g nodejs-argo-x
-
-# 或者使用yarn
-yarn global add nodejs-argo-x
-
-# 或者使用pnpm
-pnpm add -g nodejs-argo-x
+cargo shuttle project start
 ```
 
-### 基本使用
+### 2. 配置密钥 (环境变量)
+
+使用 `cargo shuttle project secret` 命令来设置应用所需的环境变量。每添加一个密钥，应用都会自动重启以应用新的配置。
+
+**必需的密钥:**
+
+- `UID`: 用于代理客户端的用户 ID。
+- `S_PATH`: 用于订阅链接的访问路径 (默认为 `UID` 的值)。
+
+**用于固定隧道的密钥 (可选):**
+
+- `A_DOMAIN`: 如果您想使用一个固定的 Cloudflare 隧道，请指定您的域名。
+- `A_AUTH`: 与您的固定域名相对应的隧道 token。
+
+*如果 `A_DOMAIN` 和 `A_AUTH` 未设置，应用将创建一个临时隧道，并自动生成订阅链接。*
+
+**示例:**
 
 ```bash
-# 直接运行（使用默认配置）
-nodejs-argo-x
-
-# 使用npx运行
-npx nodejs-argo-x
-
-# 设置环境变量运行
-PORT=3005 npx nodejs-argo-x
+cargo shuttle project secret add UID "your-custom-id"
+cargo shuttle project secret add A_DOMAIN "your.domain.com"
+cargo shuttle project secret add A_AUTH "your-argo-token"
 ```
 
-### 环境变量配置
+### 3. 部署
 
-可使用 `.env` 文件来配置环境变量运行
-
-
-或者直接在命令行中设置：
+使用一个简单的命令来部署您的应用：
 
 ```bash
-export PORT=3005
-export UID="your-id-here"
+cargo shuttle deploy
 ```
 
-## 📦 作为npm模块使用
-
-```javascript
-// CommonJS
-const nodejsArgox = require('nodejs-argo-x');
-
-// ES6 Modules
-import nodejsArgox from 'nodejs-argo-x';
-
-// 启动服务
-nodejsArgox.start();
-```
-
-## 🔧 后台运行
-
-### 使用screen（推荐）
-```bash
-# 创建screen会话
-screen -S argo
-
-# 运行应用
-nodejs-argo-x
-
-# 按 Ctrl+A 然后按 D 分离会话
-# 重新连接：screen -r argo
-```
-
-### 使用tmux
-```bash
-# 创建tmux会话
-tmux new-session -d -s argo
-
-# 运行应用
-tmux send-keys -t argo "nodejs-argo-x" Enter
-
-# 分离会话：tmux detach -s argo
-# 重新连接：tmux attach -t argo
-```
-
-### 使用PM2
-```bash
-# 安装PM2
-npm install -g pm2
-
-# 启动应用
-pm2 start nodejs-argo-x --name "argo-service"
-
-# 管理应用
-pm2 status
-pm2 logs argo-service
-pm2 restart argo-service
-```
-
-### 使用systemd（Linux系统服务）
-```bash
-# 创建服务文件
-sudo nano /etc/systemd/system/nodejs-argo-x.service
-
-```
-[Unit]
-Description=Node.js Argo Service
-After=network.target
-
-[Service]
-Type=simple
-User=root
-WorkingDirectory=/root/test
-Environment=A_PORT=8001
-Environment=PORT=3005
-ExecStart=/usr/bin/npx nodejs-argo-x
-Restart=always
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-```
-
-# 启动服务
-sudo systemctl start nodejs-argo-x
-sudo systemctl enable nodejs-argo-x
-```
-
-## 🔄 更新
-
-```bash
-# 更新全局安装的包
-npm update -g nodejs-argo-x
-
-# 或者重新安装
-npm uninstall -g nodejs-argo-x
-npm install -g nodejs-argo-x
-```
-
-## 📚 更多信息
-
-- [GitHub仓库](https://github.com/dogchild/nodejs-argo-x)
-- [npm包页面](https://www.npmjs.com/package/nodejs-argo-x)
-- [问题反馈](https://github.com/dogchild/nodejs-argo-x/issues)
-
----
-  
-# 免责声明
-* 本程序仅供学习了解, 非盈利目的，请于下载后 24 小时内删除, 不得用作任何商业用途, 文字、数据及图片均有所属版权, 如转载须注明来源。
-* 使用本程序必循遵守部署免责声明，使用本程序必循遵守部署服务器所在地、所在国家和用户所在国家的法律法规, 程序作者不对使用者任何不当行为负责。
+成功部署后，Shuttle 会为您提供一个公开的服务 URL。
