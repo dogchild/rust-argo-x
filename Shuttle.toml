@@ -1,0 +1,9 @@
+name = "nodejs-argo-x"
+
+[deploy]
+# Defaults to `true` when a Dockerfile is present
+use_docker = true
+
+[resources]
+# Grant the service a public IP address and map it to the container's port
+proxy = { external_port = "80", internal_port = "3005" }
