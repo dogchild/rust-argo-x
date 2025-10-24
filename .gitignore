@@ -43,3 +43,6 @@ coverage/
 
 # Backups
 index_o.js
+/target
+.shuttle*
+Secrets*.toml
