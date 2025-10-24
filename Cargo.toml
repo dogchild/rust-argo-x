@@ -1,9 +1,19 @@
+[package]
 name = "nodeax"
+version = "0.1.0"
+edition = "2021"
 
-[deploy]
-# Defaults to `true` when a Dockerfile is present
+[dependencies]
+# A dummy dependency to make the Cargo.toml valid.
+# This will not be used when deploying with Docker.
+shuttle-runtime = "0.57.0"
+shuttle-docker = { version = "0.57.0", features = ["sidecar"] }
+
+# Shuttle deployment configuration
+[shuttle.deploy]
+# Tell shuttle to use the Dockerfile
 use_docker = true
 
-[resources]
-# Grant the service a public IP address and map it to the container's port
-proxy = { external_port = "80", internal_port = "3005" }
+[shuttle.resources]
+# Map the external port 80 to the container's internal port 3005
+proxy = { external_port = 80, internal_port = 3005 }
