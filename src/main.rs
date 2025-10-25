@@ -140,7 +140,19 @@ async fn setup_and_run_services(config: AppConfig, sub_content: Arc<Mutex<String
             .ok_or_else(|| anyhow::anyhow!("Failed to extract TunnelID from A_AUTH"))?;
 
         let tunnel_yml_content = format!(
-            r###"tunnel: {}\ncredentials-file: {}\nprotocol: http2\n\ningress:\n  - hostname: {}\n    service: http://localhost:{}\n    originRequest:\n      noTLSVerify: true\n  - service: http_status:404\n"###,
+            r#"tunnel: {}
+credentials-file: {}
+protocol: http2
+edge-ip-version: auto
+no-autoupdate: true
+
+ingress:
+  - hostname: {}
+    service: http://localhost:{}
+    originRequest:
+      noTLSVerify: true
+  - service: http_status:404
+"#,
             tunnel_id,
             tunnel_json_path.to_str().unwrap_or_default(),
             config.a_domain,
