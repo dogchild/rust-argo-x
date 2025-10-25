@@ -1219,7 +1219,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "rust-argo-x"
+name = "rust-a-x"
 version = "0.1.0"
 dependencies = [
  "anyhow",

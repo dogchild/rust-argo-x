@@ -126,7 +126,7 @@ async fn setup_and_run_services(
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
-    info!("front (xray) started");
+    info!("front started");
     sleep(Duration::from_secs(1)).await;
 
     // Start cloudflared
@@ -134,7 +134,7 @@ async fn setup_and_run_services(
     let mut cloudflared_cmd = build_cloudflared_command(&file_path, &config, &boot_log_path);
     
     cloudflared_cmd.kill_on_drop(true).spawn()?;
-    info!("backend (cloudflared) started");
+    info!("backend started");
     sleep(Duration::from_secs(5)).await;
 
     // Extract domain and generate subscription
