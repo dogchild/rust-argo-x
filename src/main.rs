@@ -1,5 +1,6 @@
 use anyhow::Result;
 use shuttle_axum::axum::{
+    extract::State,
     routing::get,
     Router,
 };
@@ -24,7 +25,7 @@ struct AppState {
 }
 
 // 2. Configuration
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Clone)]
 struct AppConfig {
     #[serde(rename = "UID")]
     uid: String,
@@ -64,9 +65,7 @@ async fn root_handler() -> &'static str {
     "Hello world!"
 }
 
-async fn sub_handler(
-    shuttle_axum::axum::extract::State(state): shuttle_axum::axum::extract::State<AppState>,
-) -> String {
+async fn sub_handler(State(state): State<AppState>) -> String {
     let content = state.sub_content.lock().await;
     content.clone()
 }
@@ -80,6 +79,7 @@ async fn main(
 
     // Load config
     let config = AppConfig::from_secrets(&secrets).map_err(|e| shuttle_runtime::Error::Custom(e.into()))?;
+    info!("Configuration loaded: {:?}", config);
     let s_path = config.s_path.clone();
 
     // Initialize shared state
@@ -90,11 +90,12 @@ async fn main(
     // Build router
     let router = Router::new()
         .route("/", get(root_handler))
-        .route(&format!("/{}", s_path), get(sub_handler))
+        .route(&format!("/{{}}", s_path), get(sub_handler))
         .with_state(state.clone());
 
     // Background task
     tokio::spawn(async move {
+        info!("Spawning background service task...");
         if let Err(e) = setup_and_run_services(config, state.sub_content).await {
             error!("Background task failed: {}", e);
         }
@@ -119,6 +120,7 @@ async fn setup_and_run_services(
     generate_xray_config(&file_path, config.a_port, &config.uid).await?;
 
     // Start xray
+    info!("Attempting to start front (xray) process...");
     Command::new(file_path.join("front"))
         .arg("-c")
         .arg(file_path.join("config.json"))
@@ -126,25 +128,29 @@ async fn setup_and_run_services(
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
-    info!("front started");
+    info!("front (xray) process spawned");
     sleep(Duration::from_secs(1)).await;
 
     // Start cloudflared
     let boot_log_path = file_path.join("boot.log");
     let mut cloudflared_cmd = build_cloudflared_command(&file_path, &config, &boot_log_path);
     
+    info!("Attempting to start backend (cloudflared) process...");
     cloudflared_cmd.kill_on_drop(true).spawn()?;
-    info!("backend started");
+    info!("backend (cloudflared) process spawned");
     sleep(Duration::from_secs(5)).await;
 
     // Extract domain and generate subscription
+    info!("Attempting to extract domain...");
     let domain = extract_domain_from_log(&boot_log_path, &config).await?;
-    info!("Extracted domain: {}", domain);
+    info!("Successfully extracted domain: {}", domain);
 
     let final_sub = generate_sub_content(&domain, &config).await?;
+    info!("Generated subscription link (pre-encoding): {}", final_sub);
+
     let mut content_guard = sub_content.lock().await;
-    *content_guard = STANDARD.encode(final_sub);
-    info!("Subscription content updated");
+    *content_guard = STANDARD.encode(&final_sub);
+    info!("Subscription content updated and encoded.");
 
     Ok(())
 }
@@ -158,20 +164,21 @@ async fn download_binaries(target_dir: &PathBuf) -> Result<()> {
     info!("Detected architecture: {}", arch);
 
     let files_to_download = [
-        ("front", format!("https://{}.dogchild.eu.org/front", arch)),
-        ("backend", format!("https://{}.dogchild.eu.org/backend", arch)),
+        ("front", format!("https://{{}}.dogchild.eu.org/front", arch)),
+        ("backend", format!("https://{{}}.dogchild.eu.org/backend", arch)),
     ];
 
     for (name, url) in files_to_download {
         let dest_path = target_dir.join(name);
         if dest_path.exists() {
-            info!("'{}' already exists, skipping download.", name);
+            info!("'{{}}' already exists, skipping download.", name);
             continue;
         }
         info!("Downloading '{}' from '{}'...", name, url);
         let response = reqwest::get(&url).await?;
         let content = response.bytes().await?;
         tokio::fs::write(&dest_path, &content).await?;
+        info!("Successfully wrote '{}' to disk.", name);
         
         // In Unix-like systems, set executable permissions
         #[cfg(unix)]
@@ -233,12 +240,13 @@ async fn extract_domain_from_log(log_path: &PathBuf, config: &AppConfig) -> Resu
         return Ok(config.a_domain.clone());
     }
 
-    for _ in 0..5 { // Retry up to 5 times
+    for i in 0..5 { // Retry up to 5 times
         if let Ok(content) = tokio::fs::read_to_string(log_path).await {
+            info!("Cloudflared log content (attempt {}):\n{}", i + 1, content);
             if let Some(domain) = content.lines().find_map(|line| {
                 line.split("trycloudflare.com").next().and_then(|s| {
                     s.split_whitespace().last()
-                }).map(|s| format!("{}.trycloudflare.com", s.trim_end_matches('.')))
+                }).map(|s| format!("{{}}.trycloudflare.com", s.trim_end_matches('.')))
             }) {
                 return Ok(domain);
             }
@@ -253,7 +261,7 @@ async fn generate_sub_content(domain: &str, config: &AppConfig) -> Result<String
     let isp = fetch_isp_info().await.unwrap_or_else(|_| "Unknown-ISP".to_string());
     let sub_text = format!(
         "vless://{}@{}:{}?encryption=none&security=tls&sni={}&fp=chrome&type=ws&host={}&path=%2Fvla%3Fed%3D2560#{}",
-        config.uid, config.cip, config.cport, domain, domain, format!("{}-{}", config.name, isp)
+        config.uid, config.cip, config.cport, domain, domain, format!("{}-{{}}", config.name, isp)
     );
     Ok(sub_text)
 }
