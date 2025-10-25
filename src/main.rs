@@ -52,7 +52,7 @@ impl AppConfig {
                 .unwrap_or_else(|| secrets.get("UID").unwrap_or_default()),
             a_port: secrets
                 .get("A_PORT")
-                .unwrap_or_else(|| "8001".to_string())
+                .unwrap_or_else(|| "8080".to_string())
                 .parse()?,
             a_domain: secrets.get("A_DOMAIN").unwrap_or_default(),
             a_auth: secrets.get("A_AUTH").unwrap_or_default(),
