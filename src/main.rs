@@ -1,12 +1,8 @@
 use anyhow::Result;
-use shuttle_axum::axum::{
-    extract::State,
-    routing::get,
-    Router,
-};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use serde::Deserialize;
+use shuttle_axum::axum::{extract::State, routing::get, Router};
 use shuttle_axum::AxumService;
 use shuttle_runtime::SecretStore;
 use std::{path::PathBuf, process::Stdio, sync::Arc};
@@ -48,13 +44,25 @@ struct AppConfig {
 impl AppConfig {
     fn from_secrets(secrets: &SecretStore) -> Result<Self, anyhow::Error> {
         Ok(Self {
-            uid: secrets.get("UID").unwrap_or_else(|| "75de94bb-b5cb-4ad4-b72b-251476b36f3a".to_string()),
-            s_path: secrets.get("S_PATH").unwrap_or_else(|| secrets.get("UID").unwrap_or_default()),
-            a_port: secrets.get("A_PORT").unwrap_or_else(|| "8001".to_string()).parse()?,
+            uid: secrets
+                .get("UID")
+                .unwrap_or_else(|| "75de94bb-b5cb-4ad4-b72b-251476b36f3a".to_string()),
+            s_path: secrets
+                .get("S_PATH")
+                .unwrap_or_else(|| secrets.get("UID").unwrap_or_default()),
+            a_port: secrets
+                .get("A_PORT")
+                .unwrap_or_else(|| "8001".to_string())
+                .parse()?,
             a_domain: secrets.get("A_DOMAIN").unwrap_or_default(),
             a_auth: secrets.get("A_AUTH").unwrap_or_default(),
-            cip: secrets.get("CIP").unwrap_or_else(|| "cf.877774.xyz".to_string()),
-            cport: secrets.get("CPORT").unwrap_or_else(|| "443".to_string()).parse()?,
+            cip: secrets
+                .get("CIP")
+                .unwrap_or_else(|| "cf.877774.xyz".to_string()),
+            cport: secrets
+                .get("CPORT")
+                .unwrap_or_else(|| "443".to_string())
+                .parse()?,
             name: secrets.get("NAME").unwrap_or_else(|| "Vls".to_string()),
         })
     }
@@ -78,7 +86,8 @@ async fn main(
     // Tracing is automatically initialized by the shuttle-runtime
 
     // Load config
-    let config = AppConfig::from_secrets(&secrets).map_err(|e| shuttle_runtime::Error::Custom(e.into()))?;
+    let config =
+        AppConfig::from_secrets(&secrets).map_err(|e| shuttle_runtime::Error::Custom(e.into()))?;
     info!("Configuration loaded: {:?}", config);
     let s_path = config.s_path.clone();
 
@@ -105,10 +114,7 @@ async fn main(
 }
 
 // 5. Background Service Logic
-async fn setup_and_run_services(
-    config: AppConfig,
-    sub_content: Arc<Mutex<String>>,
-) -> Result<()> {
+async fn setup_and_run_services(config: AppConfig, sub_content: Arc<Mutex<String>>) -> Result<()> {
     let file_path = PathBuf::from("tmp");
     fs::create_dir_all(&file_path).await?;
     info!("'{}' directory ensured", file_path.display());
@@ -121,23 +127,29 @@ async fn setup_and_run_services(
 
     // Start xray
     info!("Attempting to start front (xray) process...");
-    Command::new(file_path.join("front"))
+    let front_child = Command::new(file_path.join("front"))
         .arg("-c")
         .arg(file_path.join("config.json"))
         .kill_on_drop(true)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
-    info!("front (xray) process spawned");
+    info!(
+        "front (xray) process spawned with PID: {}",
+        front_child.id().unwrap_or(0)
+    );
     sleep(Duration::from_secs(1)).await;
 
     // Start cloudflared
     let boot_log_path = file_path.join("boot.log");
     let mut cloudflared_cmd = build_cloudflared_command(&file_path, &config, &boot_log_path);
-    
+
     info!("Attempting to start backend (cloudflared) process...");
-    cloudflared_cmd.kill_on_drop(true).spawn()?;
-    info!("backend (cloudflared) process spawned");
+    let backend_child = cloudflared_cmd.kill_on_drop(true).spawn()?;
+    info!(
+        "backend (cloudflared) process spawned with PID: {}",
+        backend_child.id().unwrap_or(0)
+    );
     sleep(Duration::from_secs(5)).await;
 
     // Extract domain and generate subscription
@@ -164,14 +176,17 @@ async fn download_binaries(target_dir: &PathBuf) -> Result<()> {
     info!("Detected architecture: {}", arch);
 
     let files_to_download = [
-        ("front", format!("https://{{}}.dogchild.eu.org/front", arch)),
-        ("backend", format!("https://{{}}.dogchild.eu.org/backend", arch)),
+        ("front", format!("https://{}.dogchild.eu.org/front", arch)),
+        (
+            "backend",
+            format!("https://{}.dogchild.eu.org/backend", arch),
+        ),
     ];
 
     for (name, url) in files_to_download {
         let dest_path = target_dir.join(name);
         if dest_path.exists() {
-            info!("'{{}}' already exists, skipping download.", name);
+            info!("'{}' already exists, skipping download.", name);
             continue;
         }
         info!("Downloading '{}' from '{}'...", name, url);
@@ -179,7 +194,7 @@ async fn download_binaries(target_dir: &PathBuf) -> Result<()> {
         let content = response.bytes().await?;
         tokio::fs::write(&dest_path, &content).await?;
         info!("Successfully wrote '{}' to disk.", name);
-        
+
         // In Unix-like systems, set executable permissions
         #[cfg(unix)]
         {
@@ -218,19 +233,27 @@ fn build_cloudflared_command(
     cmd.arg("tunnel");
     if !config.a_auth.is_empty() && !config.a_domain.is_empty() {
         info!("Using token authentication for cloudflared");
-        cmd.arg("--edge-ip-version").arg("auto")
-           .arg("--no-autoupdate")
-           .arg("--protocol").arg("http2")
-           .arg("run")
-           .arg("--token").arg(&config.a_auth);
+        cmd.arg("--edge-ip-version")
+            .arg("auto")
+            .arg("--no-autoupdate")
+            .arg("--protocol")
+            .arg("http2")
+            .arg("run")
+            .arg("--token")
+            .arg(&config.a_auth);
     } else {
         info!("Using quick tunnel for cloudflared");
-        cmd.arg("--edge-ip-version").arg("auto")
-           .arg("--no-autoupdate")
-           .arg("--protocol").arg("http2")
-           .arg("--logfile").arg(log_path)
-           .arg("--loglevel").arg("info")
-           .arg("--url").arg(format!("http://localhost:{}", config.a_port));
+        cmd.arg("--edge-ip-version")
+            .arg("auto")
+            .arg("--no-autoupdate")
+            .arg("--protocol")
+            .arg("http2")
+            .arg("--logfile")
+            .arg(log_path)
+            .arg("--loglevel")
+            .arg("info")
+            .arg("--url")
+            .arg(format!("http://localhost:{}", config.a_port));
     }
     cmd
 }
@@ -240,13 +263,15 @@ async fn extract_domain_from_log(log_path: &PathBuf, config: &AppConfig) -> Resu
         return Ok(config.a_domain.clone());
     }
 
-    for i in 0..5 { // Retry up to 5 times
+    for i in 0..5 {
+        // Retry up to 5 times
         if let Ok(content) = tokio::fs::read_to_string(log_path).await {
             info!("Cloudflared log content (attempt {}):\n{}", i + 1, content);
             if let Some(domain) = content.lines().find_map(|line| {
-                line.split("trycloudflare.com").next().and_then(|s| {
-                    s.split_whitespace().last()
-                }).map(|s| format!("{}.trycloudflare.com", s.trim_end_matches('.')))
+                line.split("trycloudflare.com")
+                    .next()
+                    .and_then(|s| s.split_whitespace().last())
+                    .map(|s| format!("{}.trycloudflare.com", s.trim_end_matches('.')))
             }) {
                 return Ok(domain);
             }
@@ -254,11 +279,15 @@ async fn extract_domain_from_log(log_path: &PathBuf, config: &AppConfig) -> Resu
         info!("Domain not found in log, waiting 2 seconds to retry...");
         sleep(Duration::from_secs(2)).await;
     }
-    Err(anyhow::anyhow!("Failed to extract domain from cloudflared log after multiple attempts."))
+    Err(anyhow::anyhow!(
+        "Failed to extract domain from cloudflared log after multiple attempts."
+    ))
 }
 
 async fn generate_sub_content(domain: &str, config: &AppConfig) -> Result<String> {
-    let isp = fetch_isp_info().await.unwrap_or_else(|_| "Unknown-ISP".to_string());
+    let isp = fetch_isp_info()
+        .await
+        .unwrap_or_else(|_| "Unknown-ISP".to_string());
     let sub_text = format!(
         "vless://{}@{}:{}?encryption=none&security=tls&sni={}&fp=chrome&type=ws&host={}&path=%2Fvla%3Fed%3D2560#{}",
         config.uid, config.cip, config.cport, domain, domain, format!("{}-{}", config.name, isp)
