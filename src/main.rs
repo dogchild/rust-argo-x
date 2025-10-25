@@ -90,7 +90,7 @@ async fn main(
     // Build router
     let router = Router::new()
         .route("/", get(root_handler))
-        .route(&format!("/{{}}", s_path), get(sub_handler))
+        .route(&format!("/{}", s_path), get(sub_handler))
         .with_state(state.clone());
 
     // Background task
@@ -246,7 +246,7 @@ async fn extract_domain_from_log(log_path: &PathBuf, config: &AppConfig) -> Resu
             if let Some(domain) = content.lines().find_map(|line| {
                 line.split("trycloudflare.com").next().and_then(|s| {
                     s.split_whitespace().last()
-                }).map(|s| format!("{{}}.trycloudflare.com", s.trim_end_matches('.')))
+                }).map(|s| format!("{}.trycloudflare.com", s.trim_end_matches('.')))
             }) {
                 return Ok(domain);
             }
@@ -261,7 +261,7 @@ async fn generate_sub_content(domain: &str, config: &AppConfig) -> Result<String
     let isp = fetch_isp_info().await.unwrap_or_else(|_| "Unknown-ISP".to_string());
     let sub_text = format!(
         "vless://{}@{}:{}?encryption=none&security=tls&sni={}&fp=chrome&type=ws&host={}&path=%2Fvla%3Fed%3D2560#{}",
-        config.uid, config.cip, config.cport, domain, domain, format!("{}-{{}}", config.name, isp)
+        config.uid, config.cip, config.cport, domain, domain, format!("{}-{}", config.name, isp)
     );
     Ok(sub_text)
 }
