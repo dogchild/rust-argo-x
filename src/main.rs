@@ -1,6 +1,7 @@
 use anyhow::Result;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
+use regex::Regex;
 use serde::Deserialize;
 use shuttle_axum::axum::{extract::State, routing::get, Router};
 use shuttle_axum::AxumService;
@@ -125,6 +126,31 @@ async fn setup_and_run_services(config: AppConfig, sub_content: Arc<Mutex<String
     // Generate xray config
     generate_xray_config(&file_path, config.a_port, &config.uid).await?;
 
+    // Conditionally generate cloudflared config files
+    if config.a_auth.contains("TunnelSecret") {
+        info!("Found TunnelSecret in A_AUTH, creating config files.");
+        let tunnel_json_path = file_path.join("tunnel.json");
+        fs::write(&tunnel_json_path, &config.a_auth).await?;
+
+        let re = Regex::new(r"TunnelID:([a-f0-9\-]+)")?;
+        let tunnel_id = re
+            .captures(&config.a_auth)
+            .and_then(|cap| cap.get(1))
+            .map(|m| m.as_str())
+            .ok_or_else(|| anyhow::anyhow!("Failed to extract TunnelID from A_AUTH"))?;
+
+        let tunnel_yml_content = format!(
+            r###"tunnel: {}\ncredentials-file: {}\nprotocol: http2\n\ningress:\n  - hostname: {}\n    service: http://localhost:{}\n    originRequest:\n      noTLSVerify: true\n  - service: http_status:404\n"###,
+            tunnel_id,
+            tunnel_json_path.to_str().unwrap_or_default(),
+            config.a_domain,
+            config.a_port
+        );
+        let tunnel_yml_path = file_path.join("tunnel.yml");
+        fs::write(&tunnel_yml_path, tunnel_yml_content).await?;
+        info!("Generated tunnel.yml for file-based deployment.");
+    }
+
     // Start xray
     info!("Attempting to start front (xray) process...");
     let front_child = Command::new(file_path.join("front"))
@@ -230,10 +256,18 @@ fn build_cloudflared_command(
     log_path: &PathBuf,
 ) -> Command {
     let mut cmd = Command::new(target_dir.join("backend"));
-    cmd.arg("tunnel");
-    if !config.a_auth.is_empty() && !config.a_domain.is_empty() {
+    let tunnel_yml_path = target_dir.join("tunnel.yml");
+
+    if tunnel_yml_path.exists() {
+        info!("Using file-based config for cloudflared");
+        cmd.arg("tunnel")
+            .arg("--config")
+            .arg(tunnel_yml_path)
+            .arg("run");
+    } else if !config.a_auth.is_empty() && !config.a_domain.is_empty() {
         info!("Using token authentication for cloudflared");
-        cmd.arg("--edge-ip-version")
+        cmd.arg("tunnel")
+            .arg("--edge-ip-version")
             .arg("auto")
             .arg("--no-autoupdate")
             .arg("--protocol")
@@ -243,7 +277,8 @@ fn build_cloudflared_command(
             .arg(&config.a_auth);
     } else {
         info!("Using quick tunnel for cloudflared");
-        cmd.arg("--edge-ip-version")
+        cmd.arg("tunnel")
+            .arg("--edge-ip-version")
             .arg("auto")
             .arg("--no-autoupdate")
             .arg("--protocol")
