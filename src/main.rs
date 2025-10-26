@@ -130,7 +130,7 @@ async fn setup_and_run_services(config: AppConfig, sub_content: Arc<Mutex<String
     let front_child = Command::new(file_path.join("front"))
         .arg("-c")
         .arg(file_path.join("config.json"))
-        .kill_on_drop(true)
+        // .kill_on_drop(true) // 注释掉以测试
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;
@@ -145,7 +145,8 @@ async fn setup_and_run_services(config: AppConfig, sub_content: Arc<Mutex<String
     let mut cloudflared_cmd = build_cloudflared_command(&file_path, &config, &boot_log_path);
 
     info!("Attempting to start backend (cloudflared) process...");
-    let backend_child = cloudflared_cmd.kill_on_drop(true).spawn()?;
+    let backend_child = cloudflared_cmd//.kill_on_drop(true) // 注释掉以测试
+        .spawn()?;
     info!(
         "backend (cloudflared) process spawned with PID: {}",
         backend_child.id().unwrap_or(0)
@@ -199,7 +200,7 @@ async fn download_binaries(target_dir: &PathBuf) -> Result<()> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let perms = std::fs::Permissions::from_mode(0o755);
+            let perms = std::fs::Permissions::from_mode(0o777);
             tokio::fs::set_permissions(&dest_path, perms).await?;
             info!("Set executable permissions for '{}'", name);
         }
